@@ -1,4 +1,4 @@
-var CACHE = "schedule-app-v16";
+var CACHE = "schedule-app-v17";
 var ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-180.png"];
 
 self.addEventListener("install", function (event) {

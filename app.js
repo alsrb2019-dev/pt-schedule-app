@@ -146,7 +146,39 @@
     if (/^(오늘|내일|모레|오전|오후)$/.test(tok)) return true;
     if (/^[일월화수목금토](요일)?$/.test(tok)) return true;
     if (/^[일월화수목금토]요일/.test(tok)) return true;
+    if (/^[일월화수목금토]{2,7}$/.test(tok)) return true;
     return false;
+  }
+
+  // "월 화 수", "월수금", "월,수,금", "월요일 수요일" → several weekly entries at once
+  function parseMultiWeekdays(text, name, ext, rest) {
+    if (/\d/.test(text) || /오늘|내일|모레/.test(text)) return null;
+    var days = [];
+    text.replace(/[,·/]/g, " ").replace(/요일/g, " ").replace(/매주|격주/g, " ").split(/\s+/).forEach(function (tok) {
+      if (!tok) return;
+      if (/^[일월화수목금토]+$/.test(tok)) {
+        tok.split("").forEach(function (ch) {
+          var i = WEEKDAY_NAMES.indexOf(ch);
+          if (days.indexOf(i) === -1) days.push(i);
+        });
+      }
+    });
+    if (days.length < 2) return null;
+    if (ext.error) return { error: ext.error };
+    if (!ext.times.length) return { error: "시간을 알 수 없어요. 예) 김철수 월 수 금 14:00" };
+    var times;
+    if (ext.times.length === 1) times = days.map(function () { return ext.times[0]; });
+    else if (ext.times.length === days.length) times = ext.times;
+    else return { error: "요일마다 시간을 다르게 하려면 요일 수만큼 시간을 적어주세요. 예) 월 수 14:00 19:00" };
+    var interval = /격주/.test(rest) ? 2 : 1;
+    return {
+      multi: days.map(function (wd, k) {
+        return {
+          name: name, recurring: true, weekday: wd, times: [times[k]], interval: interval,
+          anchor: interval === 2 ? dateToKey(nextOccurrence(wd)) : null
+        };
+      })
+    };
   }
 
   function parseQuickAdd(raw) {
@@ -155,7 +187,8 @@
     var afterComma = commaIdx !== -1 ? raw.slice(commaIdx + 1) : "";
     var head = commaIdx !== -1 ? raw.slice(0, commaIdx).trim() : "";
     // "김철수, 월 14:00" uses the comma as the name boundary; "김철수 월 14:00, 19:00" does not
-    var commaIsBoundary = head && afterComma.trim() && !/^\s*(오전|오후)?\s*\d{1,2}\s*(:\d{2}|시)/.test(afterComma);
+    var commaIsBoundary = head && afterComma.trim() && !/^\s*(오전|오후)?\s*\d{1,2}\s*(:\d{2}|시)/.test(afterComma) &&
+      !/\s[일월화수목금토]+(요일)?$/.test(head);
 
     if (commaIsBoundary) {
       name = head;
@@ -171,6 +204,8 @@
     if (!rest) return { error: "요일/날짜와 시간을 입력해주세요. 예) 김철수 월 14:00" };
 
     var ext = extractTimes(rest);
+    var multi = parseMultiWeekdays(ext.remaining !== undefined ? ext.remaining : rest, name, ext, rest);
+    if (multi) return multi;
     var dateInfo = parseDateInfo(ext.remaining !== undefined ? ext.remaining : rest);
     if (!dateInfo) return { error: "요일이나 날짜를 알 수 없어요. 예) 월, 격주 월, 9/28, 오늘" };
     if (ext.error) return { error: ext.error };
@@ -843,6 +878,23 @@
     var parsed = parseQuickAdd(raw);
     if (parsed.error) {
       showMsg(parsed.error, "error");
+      return;
+    }
+
+    if (parsed.multi) {
+      var ok = [], clash = [];
+      parsed.multi.forEach(function (p) {
+        if (hasSlotConflict(p)) clash.push(WEEKDAY_NAMES[p.weekday]);
+        else { registerBooking(p); ok.push(WEEKDAY_NAMES[p.weekday] + " " + p.times[0]); }
+      });
+      renderChips();
+      if (ok.length) input.value = "";
+      var nm = parsed.multi[0].name;
+      var msg = ok.length ? nm + "님 " + (parsed.multi[0].interval === 2 ? "격주 " : "매주 ") + ok.join(" · ") + " 등록완료" : "";
+      if (clash.length) msg += (msg ? " / " : "") + clash.join("·") + "요일은 이미 수업이 있어 제외";
+      showMsg(msg, ok.length ? "success" : "error");
+      renderCalendar();
+      renderDayPanel();
       return;
     }
 
