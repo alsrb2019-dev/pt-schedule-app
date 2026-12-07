@@ -616,3 +616,31 @@ body {
 .seg.small button { color: var(--text-dim); }
 .seg.small button.on { color: var(--on-accent); }
 #app { padding-bottom: calc(var(--safe-bottom) + 170px); }
+
+/* ---- 수업 통계 ---- */
+.stats-card {
+  margin-top: 14px;
+  background: linear-gradient(160deg, var(--accent-hi) 0%, var(--accent) 75%);
+  color: var(--on-accent);
+  border-radius: 22px;
+  padding: 18px 20px 16px;
+  box-shadow: 0 16px 36px rgba(59, 46, 36, 0.22);
+}
+.stats-eyebrow { margin: 0; font-size: 10px; letter-spacing: 4px; color: #d8bf8f; font-weight: 700; }
+.stats-main { display: flex; align-items: baseline; gap: 4px; margin-top: 6px; }
+.stats-num { font-family: var(--serif); font-size: 44px; font-weight: 700; line-height: 1; }
+.stats-unit { font-family: var(--serif); font-size: 18px; margin-right: 10px; }
+.stats-cap { font-size: 12px; opacity: 0.75; margin-left: auto; }
+.stats-row {
+  display: flex; gap: 0; margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid rgba(216, 191, 143, 0.25); font-size: 12px;
+}
+.stats-row span { flex: 1; text-align: center; opacity: 0.85; }
+.stats-row span + span { border-left: 1px solid rgba(216, 191, 143, 0.25); }
+.stats-row b { font-family: var(--serif); font-size: 16px; margin-left: 4px; color: #e8d2a2; opacity: 1; }
+.stats-members { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.stats-m {
+  font-size: 12px; padding: 5px 10px; border-radius: 999px;
+  background: rgba(243, 234, 217, 0.1); border: 1px solid rgba(216, 191, 143, 0.25);
+}
+.stats-m em { font-style: normal; margin-right: 6px; opacity: 0.9; }

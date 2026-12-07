@@ -371,6 +371,40 @@
 
   function countClasses(d) { return getEffectiveClasses(d).length; }
 
+  function renderStats() {
+    var box = document.getElementById("monthStats");
+    if (!box) return;
+    var from, days;
+    if (mode === "month") {
+      from = new Date(view.getFullYear(), view.getMonth(), 1);
+      days = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+    } else {
+      from = weekStart; days = 7;
+    }
+    var today = startOfToday();
+    var now = new Date();
+    var nowHM = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
+    var done = 0, plan = 0, canc = 0, per = {};
+    for (var i = 0; i < days; i++) {
+      var d = addDays(from, i);
+      getEffectiveClasses(d, true).forEach(function (c) {
+        if (c.canceled) { canc++; return; }
+        var past = d < today || (+d === +today && c.time <= nowHM);
+        if (past) { done++; per[c.name] = (per[c.name] || 0) + 1; } else plan++;
+      });
+    }
+    var label = mode === "month" ? (view.getMonth() + 1) + "월" : "이번 주";
+    var names = Object.keys(per).sort(function (a, b) { return per[b] - per[a]; });
+    box.innerHTML =
+      '<p class="stats-eyebrow">' + (mode === "month" ? "MONTHLY REPORT" : "WEEKLY REPORT") + '</p>' +
+      '<div class="stats-main"><span class="stats-num">' + done + '</span><span class="stats-unit">회</span>' +
+      '<span class="stats-cap">' + label + ' 진행한 수업</span></div>' +
+      '<div class="stats-row"><span>예정 <b>' + plan + '</b></span><span>취소 <b>' + canc + '</b></span><span>합계 <b>' + (done + plan) + '</b></span></div>' +
+      (names.length ? '<div class="stats-members">' + names.map(function (n) {
+        return '<span class="stats-m"><em>' + escapeHtml(n) + '</em>' + per[n] + '회</span>';
+      }).join("") + '</div>' : '');
+  }
+
   function renderHero() {
     var now = new Date();
     var el = document.getElementById("heroDate");
@@ -383,6 +417,7 @@
   function renderCalendar() {
     renderMonthLabel();
     renderHero();
+    renderStats();
     calendarGrid.innerHTML = "";
 
     var year = view.getFullYear();
