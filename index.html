@@ -3,72 +3,87 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
-<title>PT 스케줄</title>
+<title>FIT PLAN</title>
 
 <!-- iOS 홈 화면 추가(PWA) 지원 -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="PT 스케줄" />
-<meta name="theme-color" content="#0b0b0f" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="FIT PLAN" />
+<meta name="theme-color" content="#bba98f" />
 <link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="icon" type="image/png" href="icons/icon-192.png" />
 
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 <div id="app">
 
-  <form id="quickAddForm" class="quick-add-bar">
-    <input id="quickAddInput" type="text" placeholder="김철수 월 14:00" autocomplete="off" />
-    <button type="submit" class="quick-add-btn" aria-label="등록">등록</button>
-  </form>
-  <p id="quickAddMsg" class="quick-add-msg"></p>
-  <p class="quick-add-hint">예) 김철수 월 14:00 (매주) · 김철수 격주 월 14:00 (2주마다) · 김철수 월 14:00 19:00 (매주 번갈아) · 김철수 9/28 15시 (그날만)</p>
-
-  <header class="topbar">
-    <button id="prevMonth" class="nav-btn" aria-label="이전 달">‹</button>
-    <div class="title-group">
-      <h1 id="monthLabel">2026년 9월</h1>
-      <button id="todayBtn" class="today-btn">오늘</button>
-    </div>
-    <button id="nextMonth" class="nav-btn" aria-label="다음 달">›</button>
+  <header class="hero">
+    <p class="brand"><b>FIT PLAN</b> · SCHEDULE</p>
+    <h1 id="heroDate" class="hero-date"></h1>
+    <p id="heroSub" class="hero-sub"></p>
   </header>
 
-  <section class="weekdays">
-    <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
-  </section>
+  <div class="seg" role="tablist">
+    <button type="button" data-mode="week">주간</button>
+    <button type="button" data-mode="month">월간</button>
+  </div>
 
-  <section id="calendarGrid" class="calendar-grid"></section>
+  <section class="cal-card">
+    <header class="topbar">
+      <button id="prevMonth" class="nav-btn" aria-label="이전">‹</button>
+      <div class="title-group">
+        <h2 id="monthLabel" class="month-label"></h2>
+        <span id="rangeLabel" class="range-label"></span>
+      </div>
+      <button id="nextMonth" class="nav-btn" aria-label="다음">›</button>
+    </header>
+    <section class="weekdays">
+      <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+    </section>
+    <section id="calendarGrid" class="calendar-grid"></section>
+    <button id="todayBtn" class="today-btn">오늘로</button>
+  </section>
 
   <section id="dayPanel" class="day-panel">
     <div class="day-panel-header">
       <h2 id="selectedDateLabel">날짜를 선택하세요</h2>
+      <span id="dayCount" class="day-count"></span>
     </div>
 
     <div class="list-block">
-      <div class="list-block-header">
-        <h3>수업</h3>
-      </div>
+      <div class="list-block-header"><h3>Sessions · 수업</h3><span class="tl-hint">빈 시간을 누르면 바로 등록</span></div>
       <ul id="classList" class="item-list"></ul>
-      <form id="classForm" class="add-form">
-        <input id="classTime" type="time" class="time-input" />
-        <input id="classMember" type="text" placeholder="회원 이름 (그날만 등록)" maxlength="40" required />
-        <button type="submit" class="add-btn" aria-label="수업 추가">+</button>
-      </form>
     </div>
 
     <div class="list-block">
-      <div class="list-block-header">
-        <h3>할 일</h3>
-      </div>
+      <div class="list-block-header"><h3>To do · 할 일</h3></div>
       <ul id="todoList" class="item-list"></ul>
       <form id="todoForm" class="add-form">
         <input id="todoTitle" type="text" placeholder="할 일 추가" maxlength="80" required />
         <button type="submit" class="add-btn" aria-label="할 일 추가">+</button>
       </form>
     </div>
+
+    <details class="hint-box">
+      <summary>빠른 등록 예시</summary>
+      <p>김철수 월 14:00 (매주) · 김철수 격주 월 14:00 (2주마다) · 김철수 월 14:00 19:00 (매주 번갈아) · 김철수 9/28 15시 (그날만)</p>
+    </details>
   </section>
 
+  <div class="dock">
+    <p id="quickAddMsg" class="quick-add-msg"></p>
+    <div id="memberChips" class="chips"></div>
+    <form id="quickAddForm" class="quick-add-bar">
+      <input id="quickAddInput" type="text" placeholder="김철수 월 14:00" autocomplete="off" />
+      <button type="submit" class="quick-add-btn" aria-label="등록">등록</button>
+    </form>
+  </div>
+
 </div>
+
+<div id="sheet" class="sheet"><div class="sheet-panel"><div class="sheet-grip"></div><div id="sheetBody"></div></div></div>
 
 <script src="app.js"></script>
 </body>

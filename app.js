@@ -44,13 +44,14 @@
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       var parsed = raw ? JSON.parse(raw) : null;
-      if (!parsed) return { bookings: {}, recurring: [], todos: {} };
+      if (!parsed) return { bookings: {}, recurring: [], todos: {}, skips: {} };
+      parsed.skips = parsed.skips || {};
       parsed.bookings = parsed.bookings || {};
       parsed.recurring = parsed.recurring || [];
       parsed.todos = parsed.todos || {};
       return parsed;
     } catch (e) {
-      return { bookings: {}, recurring: [], todos: {} };
+      return { bookings: {}, recurring: [], todos: {}, skips: {} };
     }
   }
 
@@ -254,17 +255,23 @@
     return false;
   }
 
-  function getEffectiveClasses(dateObj) {
+  function isSkipped(id, key) {
+    return (data.skips[key] || []).indexOf(id) !== -1;
+  }
+
+  function getEffectiveClasses(dateObj, includeCanceled) {
     var key = dateToKey(dateObj);
     var oneTime = (data.bookings[key] || []).map(function (b) {
-      return { id: b.id, time: b.time, name: b.name, recurring: false };
+      return { id: b.id, time: b.time, name: b.name, recurring: false, canceled: !!b.canceled };
     });
     var rec = [];
     data.recurring.forEach(function (r) {
       var t = classTimeOn(r, dateObj);
-      if (t !== null) rec.push({ id: r.id, time: t, name: r.name, recurring: true, label: recurLabel(r) });
+      if (t !== null) rec.push({ id: r.id, time: t, name: r.name, recurring: true, label: recurLabel(r), canceled: isSkipped(r.id, key) });
     });
-    return oneTime.concat(rec).sort(function (a, b) {
+    var all = oneTime.concat(rec);
+    if (!includeCanceled) all = all.filter(function (c) { return !c.canceled; });
+    return all.sort(function (a, b) {
       return a.time.localeCompare(b.time);
     });
   }
@@ -320,6 +327,10 @@
   var view = new Date();
   view.setDate(1);
   var selectedKey = todayKey();
+  var mode = "week";
+  try { mode = localStorage.getItem("schedule-view-mode") || "week"; } catch (e) {}
+  function weekStartOf(d) { return addDays(startOfDay(d), -startOfDay(d).getDay()); }
+  var weekStart = weekStartOf(new Date());
 
   var monthLabel = document.getElementById("monthLabel");
   var calendarGrid = document.getElementById("calendarGrid");
@@ -340,11 +351,38 @@
   }
 
   function renderMonthLabel() {
-    monthLabel.textContent = view.getFullYear() + "년 " + (view.getMonth() + 1) + "월";
+    var sub = document.getElementById("rangeLabel");
+    if (mode === "week") {
+      var end = addDays(weekStart, 6);
+      var wk = Math.floor((weekStart.getDate() + 6 - 1) / 7) + 1;
+      var ref = addDays(weekStart, 3);
+      monthLabel.textContent = (ref.getMonth() + 1) + "월 " + (Math.floor((ref.getDate() - 1) / 7) + 1) + "주차";
+      sub.textContent = formatDateShort(weekStart).replace("/", ".") + " — " + formatDateShort(end).replace("/", ".");
+    } else {
+      monthLabel.textContent = view.getFullYear() + "년 " + (view.getMonth() + 1) + "월";
+      sub.textContent = "MONTHLY";
+    }
+    document.querySelectorAll(".seg button").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.mode === mode);
+    });
+    calendarGrid.classList.toggle("week", mode === "week");
+    document.querySelector(".weekdays").style.display = mode === "week" ? "none" : "";
+  }
+
+  function countClasses(d) { return getEffectiveClasses(d).length; }
+
+  function renderHero() {
+    var now = new Date();
+    var el = document.getElementById("heroDate");
+    if (el) el.textContent = (now.getMonth() + 1) + "월 " + now.getDate() + "일 " + WEEKDAY_NAMES[now.getDay()] + "요일";
+    var c = countClasses(now);
+    var sub = document.getElementById("heroSub");
+    if (sub) sub.textContent = c ? "오늘 수업 " + c + "개가 있어요" : "오늘은 수업이 없어요";
   }
 
   function renderCalendar() {
     renderMonthLabel();
+    renderHero();
     calendarGrid.innerHTML = "";
 
     var year = view.getFullYear();
@@ -355,6 +393,9 @@
     var todayStr = todayKey();
 
     var cells = [];
+    if (mode === "week") {
+      for (var w = 0; w < 7; w++) cells.push({ date: addDays(weekStart, w), otherMonth: false, week: true });
+    } else {
     for (var i = firstDow - 1; i >= 0; i--) {
       cells.push({ date: new Date(year, month - 1, daysInPrevMonth - i), otherMonth: true });
     }
@@ -364,6 +405,7 @@
     while (cells.length % 7 !== 0) {
       var next = cells.length - (firstDow + daysInMonth) + 1;
       cells.push({ date: new Date(year, month + 1, next), otherMonth: true });
+    }
     }
 
     cells.forEach(function (cell) {
@@ -375,17 +417,23 @@
       if (cell.otherMonth) btn.classList.add("other-month");
       if (dow === 0) btn.classList.add("sunday");
       if (dow === 6) btn.classList.add("saturday");
+      if (dow === 0 || dow === 6) btn.classList.add("off");
       if (key === todayStr) btn.classList.add("today");
       if (key === selectedKey) btn.classList.add("selected");
       btn.dataset.key = key;
 
+      if (cell.week) {
+        var wd = document.createElement("span");
+        wd.className = "wk-name";
+        wd.textContent = WEEKDAY_NAMES[dow];
+        btn.appendChild(wd);
+      }
       var num = document.createElement("span");
       num.className = "day-num";
       num.textContent = cell.date.getDate();
       btn.appendChild(num);
 
-      var hasClass = (data.bookings[key] && data.bookings[key].length > 0) ||
-        data.recurring.some(function (r) { return classTimeOn(r, cell.date) !== null; });
+      var hasClass = getEffectiveClasses(cell.date).length > 0;
       var hasTodo = data.todos[key] && data.todos[key].length > 0;
 
       var dotRow = document.createElement("span");
@@ -401,11 +449,22 @@
         dotRow.appendChild(t);
       }
       btn.appendChild(dotRow);
+      if (!cell.week && (dow === 0 || dow === 6) && !hasClass) {
+        dotRow.innerHTML = '<span class="off-tag">휴무</span>';
+      }
+      if (cell.week) {
+        var n = countClasses(cell.date);
+        var cnt = document.createElement("span");
+        cnt.className = "wk-count";
+        cnt.textContent = n ? n + "회" : (dow === 0 || dow === 6) ? "휴무" : "·";
+        btn.appendChild(cnt);
+        dotRow.style.display = "none";
+      }
 
       btn.addEventListener("click", function () {
         selectedKey = key;
         var clicked = cell.date;
-        if (clicked.getMonth() !== view.getMonth() || clicked.getFullYear() !== view.getFullYear()) {
+        if (mode === "month" && (clicked.getMonth() !== view.getMonth() || clicked.getFullYear() !== view.getFullYear())) {
           view = new Date(clicked.getFullYear(), clicked.getMonth(), 1);
         }
         renderCalendar();
@@ -425,60 +484,15 @@
 
   function renderDayPanel() {
     selectedDateLabel.textContent = formatSelectedLabel(selectedKey);
-    var dateObj = keyToDate(selectedKey);
-    var classes = getEffectiveClasses(dateObj);
-
-    classList.innerHTML = "";
-    if (classes.length === 0) {
-      classList.innerHTML = '<li class="empty-hint">등록된 수업이 없습니다</li>';
-    } else {
-      classes.forEach(function (c) {
-        var li = document.createElement("li");
-        li.className = "item-row";
-
-        var timeSpan = document.createElement("span");
-        timeSpan.className = "item-time";
-        timeSpan.textContent = c.time;
-
-        var textSpan = document.createElement("span");
-        textSpan.className = "item-text";
-        textSpan.textContent = c.name;
-
-        li.appendChild(timeSpan);
-        li.appendChild(textSpan);
-
-        if (c.recurring) {
-          var badge = document.createElement("span");
-          badge.className = "badge";
-          badge.textContent = c.label;
-          li.appendChild(badge);
-        }
-
-        var delBtn = document.createElement("button");
-        delBtn.className = "delete-btn";
-        delBtn.type = "button";
-        delBtn.textContent = "×";
-        delBtn.addEventListener("click", function () {
-          if (c.recurring) {
-            if (!confirm(c.name + "님의 " + c.label + " " + WEEKDAY_NAMES[dateObj.getDay()] + "요일 수업을 전체 삭제할까요?")) return;
-            data.recurring = data.recurring.filter(function (r) {
-              return r.id !== c.id;
-            });
-          } else {
-            data.bookings[selectedKey] = (data.bookings[selectedKey] || []).filter(function (b) {
-              return b.id !== c.id;
-            });
-            pruneEmptyDay(selectedKey);
-          }
-          saveData();
-          renderCalendar();
-          renderDayPanel();
-        });
-        li.appendChild(delBtn);
-
-        classList.appendChild(li);
-      });
+    var cntEl = document.getElementById("dayCount");
+    if (cntEl) {
+      var n0 = getEffectiveClasses(keyToDate(selectedKey)).length;
+      var t0 = (data.todos[selectedKey] || []).filter(function (x) { return !x.done; }).length;
+      var dw0 = keyToDate(selectedKey).getDay();
+      cntEl.textContent = ((dw0 === 0 || dw0 === 6) && !n0 ? "휴무 · " : "수업 " + n0 + " · ") + "할 일 " + t0;
     }
+    var dateObj = keyToDate(selectedKey);
+    renderTimeline(dateObj);
 
     var todos = getTodos(selectedKey);
     todoList.innerHTML = "";
@@ -520,21 +534,266 @@
     }
   }
 
-  // ---- events ----
+  // ---- timeline ----
 
-  document.getElementById("prevMonth").addEventListener("click", function () {
-    view = new Date(view.getFullYear(), view.getMonth() - 1, 1);
-    renderCalendar();
+  function hourOf(t) { return parseInt(t.split(":")[0], 10); }
+
+  function renderTimeline(dateObj) {
+    var key = dateToKey(dateObj);
+    var classes = getEffectiveClasses(dateObj, true);
+    var dw = dateObj.getDay();
+    var minH = 10, maxH = 21;
+    classes.forEach(function (c) { minH = Math.min(minH, hourOf(c.time)); maxH = Math.max(maxH, hourOf(c.time)); });
+    classList.innerHTML = "";
+    if ((dw === 0 || dw === 6) && !classes.length) {
+      var off = document.createElement("li");
+      off.className = "empty-hint off-hint";
+      off.textContent = "휴무일 · 보강은 빈 시간을 눌러 등록하세요";
+      classList.appendChild(off);
+    }
+    for (var h = minH; h <= maxH; h++) {
+      var inHour = classes.filter(function (c) { return hourOf(c.time) === h; });
+      if (!inHour.length) {
+        var slot = document.createElement("li");
+        slot.className = "slot-row";
+        slot.innerHTML = '<span class="slot-time">' + pad2(h) + ':00</span><span class="slot-empty">비어 있음</span><span class="slot-plus">+</span>';
+        (function (hh) {
+          slot.addEventListener("click", function () { openAddSheet(key, pad2(hh) + ":00"); });
+        })(h);
+        classList.appendChild(slot);
+        continue;
+      }
+      inHour.forEach(function (c) { classList.appendChild(classRow(c, key)); });
+    }
+  }
+
+  function classRow(c, key) {
+    var li = document.createElement("li");
+    li.className = "item-row class-row" + (c.canceled ? " canceled" : "");
+    var timeSpan = document.createElement("span");
+    timeSpan.className = "item-time";
+    timeSpan.textContent = c.time;
+    var textSpan = document.createElement("span");
+    textSpan.className = "item-text";
+    textSpan.textContent = c.name;
+    li.appendChild(timeSpan);
+    li.appendChild(textSpan);
+    var badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = c.canceled ? "취소됨" : c.recurring ? c.label : "1회";
+    li.appendChild(badge);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    if (c.canceled) {
+      btn.className = "restore-btn";
+      btn.textContent = "복구";
+      btn.addEventListener("click", function () { restoreClass(c, key); });
+    } else {
+      btn.className = "delete-btn";
+      btn.textContent = "×";
+      btn.setAttribute("aria-label", "취소");
+      btn.addEventListener("click", function () { openCancelSheet(c, key); });
+    }
+    li.appendChild(btn);
+    return li;
+  }
+
+  function refresh() { saveData(); renderCalendar(); renderDayPanel(); }
+
+  function cancelOne(c, key) {
+    if (c.recurring) {
+      if (!data.skips[key]) data.skips[key] = [];
+      if (data.skips[key].indexOf(c.id) === -1) data.skips[key].push(c.id);
+    } else {
+      (data.bookings[key] || []).forEach(function (b) { if (b.id === c.id) b.canceled = true; });
+    }
+  }
+
+  function restoreClass(c, key) {
+    if (c.recurring) {
+      data.skips[key] = (data.skips[key] || []).filter(function (id) { return id !== c.id; });
+      if (!data.skips[key].length) delete data.skips[key];
+    } else {
+      (data.bookings[key] || []).forEach(function (b) { if (b.id === c.id) delete b.canceled; });
+    }
+    refresh();
+    showMsg(c.name + "님 수업을 복구했어요", "success");
+  }
+
+  function cancelWeek(name, key) {
+    var ws = weekStartOf(keyToDate(key));
+    var n = 0;
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(ws, i), k = dateToKey(d);
+      getEffectiveClasses(d).forEach(function (c) {
+        if (c.name === name) { cancelOne(c, k); n++; }
+      });
+    }
+    return n;
+  }
+
+  // ---- bottom sheet ----
+
+  var sheet = document.getElementById("sheet");
+  var sheetBody = document.getElementById("sheetBody");
+  function openSheet(html) {
+    sheetBody.innerHTML = html;
+    sheet.classList.add("open");
+  }
+  function closeSheet() { sheet.classList.remove("open"); }
+  sheet.addEventListener("click", function (e) {
+    if (e.target === sheet || e.target.closest("[data-close]")) closeSheet();
   });
 
-  document.getElementById("nextMonth").addEventListener("click", function () {
-    view = new Date(view.getFullYear(), view.getMonth() + 1, 1);
+  function escapeHtml(t) {
+    return String(t).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function dayTitle(key) {
+    var d = keyToDate(key);
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + WEEKDAY_NAMES[d.getDay()] + ")";
+  }
+
+  function openCancelSheet(c, key) {
+    var d = keyToDate(key);
+    var html = '<p class="sheet-eyebrow">CANCEL</p>' +
+      '<h3 class="sheet-title">' + escapeHtml(c.name) + '님 · ' + c.time + '</h3>' +
+      '<p class="sheet-sub">' + dayTitle(key) + '</p>' +
+      '<button type="button" class="sheet-btn primary" data-act="day">당일만 취소<small>' + dayTitle(key) + ' 수업만 빠져요</small></button>' +
+      '<button type="button" class="sheet-btn" data-act="week">이번 주만 취소<small>이번 주 ' + escapeHtml(c.name) + '님 수업이 모두 빠져요</small></button>' +
+      (c.recurring
+        ? '<button type="button" class="sheet-btn danger" data-act="all">반복 일정 전체 삭제<small>매주 ' + WEEKDAY_NAMES[d.getDay()] + '요일 일정이 사라져요</small></button>'
+        : '<button type="button" class="sheet-btn danger" data-act="all">기록 완전 삭제<small>취소 기록도 남기지 않아요</small></button>') +
+      '<button type="button" class="sheet-close" data-close>닫기</button>';
+    openSheet(html);
+    sheetBody.querySelector('[data-act="day"]').onclick = function () {
+      cancelOne(c, key); closeSheet(); refresh();
+      showMsg(dayTitle(key) + " " + c.name + "님 수업 취소", "success");
+    };
+    sheetBody.querySelector('[data-act="week"]').onclick = function () {
+      var n = cancelWeek(c.name, key); closeSheet(); refresh();
+      showMsg("이번 주 " + c.name + "님 수업 " + n + "회 취소", "success");
+    };
+    sheetBody.querySelector('[data-act="all"]').onclick = function () {
+      if (c.recurring) {
+        if (!confirm(c.name + "님의 반복 일정을 전체 삭제할까요?")) return;
+        data.recurring = data.recurring.filter(function (r) { return r.id !== c.id; });
+      } else {
+        data.bookings[key] = (data.bookings[key] || []).filter(function (b) { return b.id !== c.id; });
+        pruneEmptyDay(key);
+      }
+      closeSheet(); refresh();
+    };
+  }
+
+  function memberNames() {
+    var count = {};
+    data.recurring.forEach(function (r) { count[r.name] = (count[r.name] || 0) + 3; });
+    Object.keys(data.bookings).forEach(function (k) {
+      data.bookings[k].forEach(function (b) { count[b.name] = (count[b.name] || 0) + 1; });
+    });
+    return Object.keys(count).sort(function (a, b) { return count[b] - count[a] || a.localeCompare(b); });
+  }
+
+  function chipsHtml(names) {
+    return names.map(function (n) {
+      return '<button type="button" class="chip" data-name="' + escapeHtml(n) + '">' + escapeHtml(n) + '</button>';
+    }).join("");
+  }
+
+  function openAddSheet(key, time) {
+    var d = keyToDate(key);
+    var names = memberNames();
+    var html = '<p class="sheet-eyebrow">NEW SESSION</p>' +
+      '<h3 class="sheet-title">' + dayTitle(key) + '</h3>' +
+      '<form id="addSheetForm" class="sheet-form">' +
+      '<div class="sheet-row"><input id="asTime" type="time" class="time-input" value="' + time + '" required />' +
+      '<input id="asName" type="text" placeholder="회원 이름" maxlength="40" required autocomplete="off" /></div>' +
+      (names.length ? '<div class="chips in-sheet">' + chipsHtml(names) + '</div>' : '') +
+      '<div class="seg small"><button type="button" class="on" data-rep="once">이번만</button><button type="button" data-rep="weekly">매주 ' + WEEKDAY_NAMES[d.getDay()] + '요일</button></div>' +
+      '<button type="submit" class="sheet-btn primary solid">등록하기</button>' +
+      '</form><button type="button" class="sheet-close" data-close>닫기</button>';
+    openSheet(html);
+    var rep = "once";
+    var nameIn = document.getElementById("asName");
+    sheetBody.querySelectorAll(".chip").forEach(function (ch) {
+      ch.onclick = function () {
+        nameIn.value = ch.dataset.name;
+        sheetBody.querySelectorAll(".chip").forEach(function (x) { x.classList.toggle("on", x === ch); });
+      };
+    });
+    sheetBody.querySelectorAll("[data-rep]").forEach(function (b) {
+      b.onclick = function () {
+        rep = b.dataset.rep;
+        sheetBody.querySelectorAll("[data-rep]").forEach(function (x) { x.classList.toggle("on", x === b); });
+      };
+    });
+    document.getElementById("addSheetForm").onsubmit = function (e) {
+      e.preventDefault();
+      var name = nameIn.value.trim();
+      var t = document.getElementById("asTime").value;
+      if (!name || !t) return;
+      var parsed = rep === "weekly"
+        ? { name: name, recurring: true, weekday: d.getDay(), times: [t], interval: 1, anchor: key }
+        : { name: name, recurring: false, date: d, time: t };
+      if (hasSlotConflict(parsed)) { showMsg(dayTitle(key) + " " + t + "에 이미 수업이 있어요", "error"); return; }
+      registerBooking(parsed);
+      closeSheet(); refresh(); renderChips();
+      showMsg(name + "님 " + (rep === "weekly" ? "매주 " + WEEKDAY_NAMES[d.getDay()] + "요일 " : dayTitle(key) + " ") + t + " 등록완료", "success");
+    };
+  }
+
+  // ---- member chips (dock) ----
+
+  function renderChips() {
+    var box = document.getElementById("memberChips");
+    if (!box) return;
+    var names = memberNames();
+    box.innerHTML = chipsHtml(names);
+    box.style.display = names.length ? "" : "none";
+    box.querySelectorAll(".chip").forEach(function (ch) {
+      ch.onclick = function () {
+        var input = document.getElementById("quickAddInput");
+        input.value = ch.dataset.name + " ";
+        input.focus();
+      };
+    });
+  }
+
+  // ---- events ----
+
+  function shift(dir) {
+    if (mode === "week") {
+      weekStart = addDays(weekStart, 7 * dir);
+      var keep = keyToDate(selectedKey).getDay();
+      selectedKey = dateToKey(addDays(weekStart, keep));
+      view = new Date(weekStart.getFullYear(), weekStart.getMonth(), 1);
+      renderDayPanel();
+    } else {
+      view = new Date(view.getFullYear(), view.getMonth() + dir, 1);
+    }
     renderCalendar();
+  }
+  document.getElementById("prevMonth").addEventListener("click", function () { shift(-1); });
+  document.getElementById("nextMonth").addEventListener("click", function () { shift(1); });
+
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      mode = b.dataset.mode;
+      try { localStorage.setItem("schedule-view-mode", mode); } catch (e) {}
+      var sel = keyToDate(selectedKey);
+      weekStart = weekStartOf(sel);
+      view = new Date(sel.getFullYear(), sel.getMonth(), 1);
+      renderCalendar();
+    });
   });
 
   document.getElementById("todayBtn").addEventListener("click", function () {
     var now = new Date();
     view = new Date(now.getFullYear(), now.getMonth(), 1);
+    weekStart = weekStartOf(now);
     selectedKey = todayKey();
     renderCalendar();
     renderDayPanel();
@@ -560,6 +819,7 @@
     }
 
     registerBooking(parsed);
+    renderChips();
     input.value = "";
     showMsg(parsed.name + "님 " + label + " 등록완료", "success");
 
@@ -568,30 +828,8 @@
       : parsed.date;
     selectedKey = dateToKey(targetDate);
     view = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
-    renderCalendar();
-    renderDayPanel();
-  });
-
-  document.getElementById("classForm").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var timeInput = document.getElementById("classTime");
-    var nameInput = document.getElementById("classMember");
-    var name = nameInput.value.trim();
-    if (!name || !timeInput.value) return;
-
-    var dateObj = keyToDate(selectedKey);
-    var parsed = { name: name, recurring: false, date: dateObj, time: timeInput.value };
-
-    if (hasSlotConflict(parsed)) {
-      showMsg(formatDateShort(dateObj) + " " + parsed.time + "에 이미 다른 수업이 있어요.", "error");
-      return;
-    }
-
-    if (!data.bookings[selectedKey]) data.bookings[selectedKey] = [];
-    data.bookings[selectedKey].push({ id: uid(), time: parsed.time, name: name });
-    saveData();
-    nameInput.value = "";
-    timeInput.value = "";
+    weekStart = weekStartOf(targetDate);
+    renderHero();
     renderCalendar();
     renderDayPanel();
   });
@@ -610,6 +848,7 @@
 
   renderCalendar();
   renderDayPanel();
+  renderChips();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

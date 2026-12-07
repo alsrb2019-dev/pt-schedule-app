@@ -1,5 +1,5 @@
-var CACHE = "schedule-app-v2";
-var ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json"];
+var CACHE = "schedule-app-v15";
+var ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-180.png"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
