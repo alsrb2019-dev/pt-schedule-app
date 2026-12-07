@@ -644,3 +644,28 @@ body {
   background: rgba(243, 234, 217, 0.1); border: 1px solid rgba(216, 191, 143, 0.25);
 }
 .stats-m em { font-style: normal; margin-right: 6px; opacity: 0.9; }
+
+/* ---- 매출 ---- */
+.sales { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(216, 191, 143, 0.25); }
+.sales-head { display: flex; align-items: center; justify-content: space-between; }
+.sales-add {
+  border: 1px solid rgba(216, 191, 143, 0.5); background: transparent; color: #e8d2a2;
+  font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+}
+.stats-num.sm { font-size: 30px; }
+.sales-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.sales-list li {
+  display: flex; align-items: center; gap: 12px; padding: 9px 0;
+  border-top: 1px solid rgba(216, 191, 143, 0.15); font-size: 13px;
+}
+.sales-list li:first-child { border-top: none; }
+.s-date { font-family: var(--serif); color: #d8bf8f; min-width: 36px; }
+.s-name { flex: 1; }
+.s-name small { display: block; font-size: 11px; opacity: 0.6; margin-top: 2px; }
+.s-amt { font-family: var(--serif); font-weight: 700; }
+.s-del { border: none; background: transparent; color: rgba(243,234,217,0.4); font-size: 16px; width: 24px; }
+.sales-empty { margin: 10px 0 0; font-size: 12px; opacity: 0.6; }
+.quick-amts { display: flex; gap: 6px; margin-top: 8px; }
+.quick-amts .chip { box-shadow: none; background: var(--surface-2); border-color: transparent; font-size: 12px; padding: 6px 12px; }
+.sheet-form input[type="date"] { width: 168px; font-size: 15px; padding: 12px 10px; }
+.sheet-form #slAmt, .sheet-form #slMemo { flex: 1; }

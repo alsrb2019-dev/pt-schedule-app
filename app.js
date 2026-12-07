@@ -44,14 +44,15 @@
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       var parsed = raw ? JSON.parse(raw) : null;
-      if (!parsed) return { bookings: {}, recurring: [], todos: {}, skips: {} };
+      if (!parsed) return { bookings: {}, recurring: [], todos: {}, skips: {}, sales: {} };
       parsed.skips = parsed.skips || {};
+      parsed.sales = parsed.sales || {};
       parsed.bookings = parsed.bookings || {};
       parsed.recurring = parsed.recurring || [];
       parsed.todos = parsed.todos || {};
       return parsed;
     } catch (e) {
-      return { bookings: {}, recurring: [], todos: {}, skips: {} };
+      return { bookings: {}, recurring: [], todos: {}, skips: {}, sales: {} };
     }
   }
 
@@ -437,7 +438,96 @@
       '<div class="stats-row"><span>예정 <b>' + plan + '</b></span><span>취소 <b>' + canc + '</b></span><span>합계 <b>' + (done + plan) + '</b></span></div>' +
       (names.length ? '<div class="stats-members">' + names.map(function (n) {
         return '<span class="stats-m"><em>' + escapeHtml(n) + '</em>' + per[n] + '회</span>';
-      }).join("") + '</div>' : '');
+      }).join("") + '</div>' : '') +
+      (mode === "month" ? salesHtml() : '');
+    if (mode === "month") bindSales(box);
+  }
+
+  // ---- 매출 ----
+
+  function monthKey() { return view.getFullYear() + "-" + pad2(view.getMonth() + 1); }
+  function won(n) {
+    if (n >= 10000 && n % 10000 === 0) return (n / 10000).toLocaleString("ko-KR") + "만원";
+    return n.toLocaleString("ko-KR") + "원";
+  }
+  function parseWon(t) {
+    t = String(t).replace(/[,\s원]/g, "");
+    var m = t.match(/^(\d+(?:\.\d+)?)만(\d+)?$/);
+    if (m) return Math.round(parseFloat(m[1]) * 10000) + (m[2] ? +m[2] : 0);
+    return /^\d+$/.test(t) ? +t : NaN;
+  }
+
+  function salesHtml() {
+    var list = (data.sales[monthKey()] || []).slice().sort(function (a, b) { return a.date.localeCompare(b.date); });
+    var total = list.reduce(function (a, x) { return a + x.amount; }, 0);
+    return '<div class="sales">' +
+      '<div class="sales-head"><p class="stats-eyebrow">REVENUE · 매출</p><button type="button" class="sales-add" data-sales-add>+ 매출 기입</button></div>' +
+      '<div class="stats-main"><span class="stats-num sm">' + won(total) + '</span><span class="stats-cap">' + list.length + '건</span></div>' +
+      (list.length ? '<ul class="sales-list">' + list.map(function (x) {
+        var d = keyToDate(x.date);
+        return '<li><span class="s-date">' + (d.getMonth() + 1) + '.' + d.getDate() + '</span>' +
+          '<span class="s-name">' + escapeHtml(x.name) + (x.memo ? '<small>' + escapeHtml(x.memo) + '</small>' : '') + '</span>' +
+          '<span class="s-amt">' + won(x.amount) + '</span>' +
+          '<button type="button" class="s-del" data-sales-del="' + x.id + '" aria-label="삭제">×</button></li>';
+      }).join("") + '</ul>' : '<p class="sales-empty">아직 기입한 매출이 없어요</p>') +
+      '</div>';
+  }
+
+  function bindSales(box) {
+    var add = box.querySelector("[data-sales-add]");
+    if (add) add.onclick = openSalesSheet;
+    box.querySelectorAll("[data-sales-del]").forEach(function (b) {
+      b.onclick = function () {
+        if (!confirm("이 매출 기록을 삭제할까요?")) return;
+        var mk = monthKey();
+        data.sales[mk] = (data.sales[mk] || []).filter(function (x) { return x.id !== b.dataset.salesDel; });
+        if (!data.sales[mk].length) delete data.sales[mk];
+        saveData(); renderStats();
+      };
+    });
+  }
+
+  function openSalesSheet() {
+    var today = startOfToday();
+    var inMonth = today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth();
+    var defDate = dateToKey(inMonth ? today : new Date(view.getFullYear(), view.getMonth(), 1));
+    var names = memberNames();
+    var html = '<p class="sheet-eyebrow">REVENUE</p>' +
+      '<h3 class="sheet-title">' + (view.getMonth() + 1) + '월 매출 기입</h3>' +
+      '<form id="salesForm" class="sheet-form">' +
+      '<div class="sheet-row"><input id="slDate" type="date" value="' + defDate + '" required />' +
+      '<input id="slName" type="text" placeholder="회원 이름" maxlength="40" required autocomplete="off" /></div>' +
+      (names.length ? '<div class="chips in-sheet">' + chipsHtml(names) + '</div>' : '') +
+      '<div class="sheet-row"><input id="slAmt" type="text" inputmode="numeric" placeholder="금액 (예: 150만, 1500000)" required autocomplete="off" /></div>' +
+      '<div class="quick-amts">' + ["50만", "100만", "150만", "200만"].map(function (a) { return '<button type="button" class="chip" data-amt="' + a + '">' + a + '</button>'; }).join("") + '</div>' +
+      '<div class="sheet-row"><input id="slMemo" type="text" placeholder="메모 (예: 30회 신규, 10회 재등록)" maxlength="40" autocomplete="off" /></div>' +
+      '<button type="submit" class="sheet-btn primary solid">저장하기</button>' +
+      '</form><button type="button" class="sheet-close" data-close>닫기</button>';
+    openSheet(html);
+    var nameIn = document.getElementById("slName");
+    sheetBody.querySelectorAll(".chips .chip").forEach(function (ch) {
+      ch.onclick = function () {
+        nameIn.value = ch.dataset.name;
+        sheetBody.querySelectorAll(".chips .chip").forEach(function (x) { x.classList.toggle("on", x === ch); });
+      };
+    });
+    sheetBody.querySelectorAll("[data-amt]").forEach(function (b) {
+      b.onclick = function () { document.getElementById("slAmt").value = b.dataset.amt; };
+    });
+    document.getElementById("salesForm").onsubmit = function (e) {
+      e.preventDefault();
+      var amt = parseWon(document.getElementById("slAmt").value);
+      if (!(amt > 0)) { alert("금액을 숫자로 입력해주세요. 예) 150만, 1500000"); return; }
+      var date = document.getElementById("slDate").value;
+      var mk = date.slice(0, 7);
+      if (!data.sales[mk]) data.sales[mk] = [];
+      data.sales[mk].push({ id: uid(), date: date, name: nameIn.value.trim(), amount: amt, memo: document.getElementById("slMemo").value.trim() });
+      saveData(); closeSheet();
+      var d = keyToDate(date);
+      view = new Date(d.getFullYear(), d.getMonth(), 1);
+      renderCalendar();
+      showMsg(nameIn.value.trim() + "님 " + won(amt) + " 매출 기입완료", "success");
+    };
   }
 
   function renderHero() {
