@@ -68,6 +68,18 @@
       </form>
     </div>
 
+    <div class="backup-box">
+      <div class="backup-text">
+        <p class="backup-title">Backup · 데이터 백업</p>
+        <p id="backupInfo" class="backup-info"></p>
+      </div>
+      <div class="backup-btns">
+        <button type="button" id="backupExport" class="bk-btn solid">백업 저장</button>
+        <button type="button" id="backupImport" class="bk-btn">불러오기</button>
+      </div>
+      <input type="file" id="backupFile" accept=".json,application/json" hidden />
+    </div>
+
     <details class="hint-box">
       <summary>빠른 등록 예시</summary>
       <p>김철수 월 14:00 (매주) · 김철수 월 수 금 14:00 (여러 요일) · 김철수 월 수 14:00 19:00 (요일마다 다른 시간) · 김철수 격주 월 14:00 (2주마다) · 김철수 월 14:00 19:00 (매주 번갈아) · 김철수 9/28 15시 (그날만)</p>

@@ -922,6 +922,84 @@
     });
   }
 
+  // ---- 백업 ----
+
+  function backupName() {
+    var d = new Date();
+    return "FITPLAN_백업_" + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + ".json";
+  }
+
+  function exportBackup() {
+    var json = JSON.stringify({ app: "FIT PLAN", version: 1, savedAt: new Date().toISOString(), data: data }, null, 2);
+    var name = backupName();
+    var blob = new Blob([json], { type: "application/json" });
+    var file = null;
+    try { file = new File([blob], name, { type: "application/json" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).then(function () {
+        markBackup();
+      }).catch(function () {});
+      return;
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    markBackup();
+  }
+
+  function markBackup() {
+    try { localStorage.setItem("schedule-last-backup", new Date().toISOString()); } catch (e) {}
+    renderBackupInfo();
+    showMsg("백업 파일을 저장했어요", "success");
+  }
+
+  function importBackup(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var obj = JSON.parse(reader.result);
+        var d = obj && obj.data ? obj.data : obj;
+        if (!d || !d.recurring || !d.bookings) throw new Error("bad");
+        if (!confirm("백업 파일로 덮어쓸까요? 지금 앱에 있는 일정·매출은 백업 내용으로 바뀌어요.")) return;
+        data = d;
+        data.todos = data.todos || {};
+        data.skips = data.skips || {};
+        data.sales = data.sales || {};
+        saveData();
+        renderCalendar(); renderDayPanel(); renderChips();
+        showMsg("백업을 불러왔어요", "success");
+      } catch (e) {
+        showMsg("FIT PLAN 백업 파일이 아니에요", "error");
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function renderBackupInfo() {
+    var el = document.getElementById("backupInfo");
+    if (!el) return;
+    var last = null;
+    try { last = localStorage.getItem("schedule-last-backup"); } catch (e) {}
+    if (!last) { el.textContent = "아직 백업한 적이 없어요"; el.className = "backup-info warn"; return; }
+    var days = Math.floor((Date.now() - new Date(last).getTime()) / DAY_MS);
+    var d = new Date(last);
+    el.textContent = "마지막 백업 " + (d.getMonth() + 1) + "월 " + d.getDate() + "일" + (days >= 7 ? " · " + days + "일 지났어요" : "");
+    el.className = "backup-info" + (days >= 7 ? " warn" : "");
+  }
+
+  document.getElementById("backupExport").addEventListener("click", exportBackup);
+  document.getElementById("backupImport").addEventListener("click", function () {
+    document.getElementById("backupFile").click();
+  });
+  document.getElementById("backupFile").addEventListener("change", function (e) {
+    if (e.target.files && e.target.files[0]) importBackup(e.target.files[0]);
+    e.target.value = "";
+  });
+  renderBackupInfo();
+
   // ---- events ----
 
   function shift(dir) {
